@@ -50,19 +50,28 @@ export function parseTipTapContent(jsonNode) {
   return ''
 }
 
+export function getNoteExportMetadata(note) {
+  const title = note?.title || 'Untitled Note'
+  const dateSource = note?.created_at ? new Date(note.created_at) : new Date()
+  const dateStr = dateSource.toLocaleString('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  })
+  return {
+    title,
+    dateStr,
+    categoryName: note?.category_name || null,
+  }
+}
+
+export function getSafeExportFilename(title = 'Untitled Note') {
+  return String(title).replace(/[^a-z0-9_\-\s]/gi, '').trim().replace(/\s+/g, '_') || 'note'
+}
+
 export function formatNoteAsFullText(note) {
   if (!note) return ''
 
-  const title = note.title || 'Untitled Note'
-  const dateStr = note.created_at
-    ? new Date(note.created_at).toLocaleString('en-US', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      })
-    : new Date().toLocaleString('en-US', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      })
+  const { title, dateStr, categoryName } = getNoteExportMetadata(note)
 
   let bodyText = ''
   if (note.content) {
@@ -75,8 +84,8 @@ export function formatNoteAsFullText(note) {
 
   let fullText = `${title.toUpperCase()}\n`
   fullText += `========================================\n`
-  if (note.category_name) {
-    fullText += `Category: ${note.category_name}\n`
+  if (categoryName) {
+    fullText += `Category: ${categoryName}\n`
   }
   fullText += `Date: ${dateStr}\n`
   fullText += `========================================\n\n`
@@ -88,17 +97,7 @@ export function formatNoteAsFullText(note) {
 export function formatNoteAsJson(note) {
   if (!note) return '{}'
 
-  const title = note.title || 'Untitled Note'
-  const dateStr = note.created_at
-    ? new Date(note.created_at).toLocaleString('en-US', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      })
-    : new Date().toLocaleString('en-US', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      })
-
+  const { title, dateStr, categoryName } = getNoteExportMetadata(note)
   const fullText = formatNoteAsFullText(note)
 
   let bodyMarkdown = ''
@@ -112,7 +111,7 @@ export function formatNoteAsJson(note) {
 
   const jsonPayload = {
     title,
-    category: note.category_name || null,
+    category: categoryName,
     date: dateStr,
     full_text: fullText,
     content: bodyMarkdown,
@@ -124,7 +123,7 @@ export function formatNoteAsJson(note) {
 export function exportNoteToTxt(note) {
   if (!note) return
 
-  const title = note.title || 'Untitled Note'
+  const { title } = getNoteExportMetadata(note)
   const fileContent = formatNoteAsFullText(note)
 
   // Create Blob and download
@@ -132,12 +131,17 @@ export function exportNoteToTxt(note) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
 
-  // Safe filename
-  const safeFilename = title.replace(/[^a-z0-9_\-\s]/gi, '').trim().replace(/\s+/g, '_') || 'note'
+  const safeFilename = getSafeExportFilename(title)
   link.href = url
   link.download = `${safeFilename}.txt`
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
+}
+
+export async function exportNoteToPdf(note) {
+  if (!note) return
+  const { exportNoteToPdf: generatePdf } = await import('./exportPdf')
+  return generatePdf(note)
 }
