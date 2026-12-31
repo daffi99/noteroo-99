@@ -626,16 +626,26 @@ textarea,
 }
 
 @media (min-width: 769px) {
-  .editor-export-btn:hover {
+  .editor-export-btn:hover:not(:disabled) {
     border-color: #10b981;
     color: #059669;
     transform: translateY(-1px);
     box-shadow: var(--shadow-sm);
   }
+
+  .editor-export-btn--pdf:hover:not(:disabled) {
+    border-color: #ef4444;
+    color: #dc2626;
+  }
 }
 
-.editor-export-btn:active {
+.editor-export-btn:active:not(:disabled) {
   transform: scale(0.96);
+}
+
+.editor-export-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .editor-copy-json-btn {

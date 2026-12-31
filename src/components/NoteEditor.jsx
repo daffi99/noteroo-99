@@ -6,7 +6,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import Highlight from '@tiptap/extension-highlight'
 import { TextSelection } from '@tiptap/pm/state'
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { exportNoteToTxt, formatNoteAsJson } from '../utils/export'
+import { exportNoteToTxt, exportNoteToPdf, formatNoteAsJson } from '../utils/export'
 import CategoryDropdown from './CategoryDropdown'
 import { MathCalculationExtension } from '../lib/tiptap-math-extension'
 import { SearchHighlightExtension, searchPluginKey, findMatchesInDoc } from '../lib/tiptap-search-extension'
@@ -310,6 +310,7 @@ export default function NoteEditor({ note, categories = [], onSave, onBack, onDe
   const [wholeWord, setWholeWord] = useState(false)
   const [currentLayoutMode, setCurrentLayoutMode] = useState(getSavedLayoutMode())
   const [isCopiedJson, setIsCopiedJson] = useState(false)
+  const [isExportingPdf, setIsExportingPdf] = useState(false)
   const searchInputRef = useRef(null)
 
 
@@ -466,15 +467,36 @@ export default function NoteEditor({ note, categories = [], onSave, onBack, onDe
     }
   }, [editor, title, color, categoryId, isPinned, debouncedSave])
 
-  const handleCopyJson = useCallback(() => {
-    if (!editor) return
-    const jsonStr = formatNoteAsJson({
+  const buildExportNotePayload = useCallback(() => {
+    if (!editor) return null
+    const matchedCategory = categories.find((c) => c.id === categoryId)
+    return {
       ...note,
       title,
       content: editor.getJSON(),
       color,
-      category_name: categories.find((c) => c.id === categoryId)?.name,
-    })
+      category_name: matchedCategory?.name,
+      category_color: matchedCategory?.color || color,
+    }
+  }, [editor, note, title, color, categoryId, categories])
+
+  const handleExportPdf = useCallback(async () => {
+    const payload = buildExportNotePayload()
+    if (!payload || isExportingPdf) return
+    setIsExportingPdf(true)
+    try {
+      await exportNoteToPdf(payload)
+    } catch (err) {
+      console.error('Failed to export PDF:', err)
+    } finally {
+      setIsExportingPdf(false)
+    }
+  }, [buildExportNotePayload, isExportingPdf])
+
+  const handleCopyJson = useCallback(() => {
+    const payload = buildExportNotePayload()
+    if (!payload) return
+    const jsonStr = formatNoteAsJson(payload)
 
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(jsonStr)
@@ -491,7 +513,7 @@ export default function NoteEditor({ note, categories = [], onSave, onBack, onDe
     setTimeout(() => {
       setIsCopiedJson(false)
     }, 2000)
-  }, [editor, note, title, color, categoryId, categories])
+  }, [buildExportNotePayload])
 
   // In-Note Search / Word Finder logic with visual highlights (Safari / Chrome native find style)
   const scrollToActiveMatch = useCallback(() => {
@@ -770,16 +792,12 @@ export default function NoteEditor({ note, categories = [], onSave, onBack, onDe
             )}
 
             <button
+              type="button"
               className="editor-export-btn"
-              onClick={() =>
-                exportNoteToTxt({
-                  ...note,
-                  title,
-                  content: editor.getJSON(),
-                  color,
-                  category_name: categories.find((c) => c.id === categoryId)?.name,
-                })
-              }
+              onClick={() => {
+                const payload = buildExportNotePayload()
+                if (payload) exportNoteToTxt(payload)
+              }}
               title="Export note to .txt file"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -788,6 +806,22 @@ export default function NoteEditor({ note, categories = [], onSave, onBack, onDe
                 <line x1="12" y1="15" x2="12" y2="3" />
               </svg>
               <span>TXT</span>
+            </button>
+
+            <button
+              type="button"
+              className="editor-export-btn editor-export-btn--pdf"
+              onClick={handleExportPdf}
+              disabled={isExportingPdf}
+              title="Export note to PDF (keeps highlights & formatting)"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="12" y1="18" x2="12" y2="12" />
+                <polyline points="9 15 12 18 15 15" />
+              </svg>
+              <span>{isExportingPdf ? 'PDF...' : 'PDF'}</span>
             </button>
 
             <button
@@ -896,13 +930,8 @@ export default function NoteEditor({ note, categories = [], onSave, onBack, onDe
                   className="editor-actions-menu__item"
                   onClick={() => {
                     setIsActionsMenuOpen(false)
-                    exportNoteToTxt({
-                      ...note,
-                      title,
-                      content: editor.getJSON(),
-                      color,
-                      category_name: categories.find((c) => c.id === categoryId)?.name,
-                    })
+                    const payload = buildExportNotePayload()
+                    if (payload) exportNoteToTxt(payload)
                   }}
                 >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -911,6 +940,24 @@ export default function NoteEditor({ note, categories = [], onSave, onBack, onDe
                     <line x1="12" y1="15" x2="12" y2="3" />
                   </svg>
                   <span>Export to TXT</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="editor-actions-menu__item"
+                  disabled={isExportingPdf}
+                  onClick={() => {
+                    setIsActionsMenuOpen(false)
+                    handleExportPdf()
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="12" y1="18" x2="12" y2="12" />
+                    <polyline points="9 15 12 18 15 15" />
+                  </svg>
+                  <span>{isExportingPdf ? 'Exporting PDF...' : 'Export to PDF (with Highlights)'}</span>
                 </button>
 
                 <button
